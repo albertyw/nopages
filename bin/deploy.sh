@@ -46,9 +46,26 @@ GATEWAY="$(docker network inspect "$NETWORK" \
 docker stop "$CONTAINER" || true
 docker container rm "$CONTAINER" || true
 mkdir -p static/mount
+# Run with only the privileges bin/start.sh needs as root: rsync and chgrp/chmod
+# on bind mounts owned by the deploy user (CHOWN, DAC_OVERRIDE, FOWNER), then
+# supervisord dropping gunicorn to www-data and signalling it (SETUID, SETGID,
+# KILL).  Everything the container writes goes to the bind or tmpfs mounts.
 docker run \
     --detach \
     --restart=always \
+    --security-opt=no-new-privileges \
+    --cap-drop=ALL \
+    --cap-add=CHOWN \
+    --cap-add=DAC_OVERRIDE \
+    --cap-add=FOWNER \
+    --cap-add=KILL \
+    --cap-add=SETGID \
+    --cap-add=SETUID \
+    --read-only \
+    --tmpfs=/tmp \
+    --tmpfs=/run \
+    --memory=2g \
+    --pids-limit=256 \
     --publish="127.0.0.1:$PORT:5000" \
     --network="$NETWORK" \
     --env FORWARDED_ALLOW_IPS="$GATEWAY" \
